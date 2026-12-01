@@ -17,10 +17,11 @@ Status: **Done** = in this repo. **Later** = decided, for the next steps
 - **Why:** the backend is not ours to build; a shared contract lets both
   teams work at the same time.
 
-### 2. Start with one call: one scanned sheet, front and back, with zoom — Done
+### 2. Start with one call: one scanned sheet in a full viewer — Done
 - **Decision:** this example does one thing: get a scanned sheet from the
-  backend (one call, one PDF of two pages) and show its front and back side
-  by side, with zoom. If a scan has more sheets, Previous / Next appear.
+  backend (one call, one PDF: front and back) and show it in a viewer with a
+  toolbar: pages, front / back, side by side, zoom and fit, turn, copy, print
+  (see 24–28).
 - **Why:** a small, clear base to build on. The repair queue, the page
   overview and the repair form come next (see 17–23).
 - **Replaced:** an earlier version also had a repair queue, then a sample of
@@ -72,13 +73,16 @@ Status: **Done** = in this repo. **Later** = decided, for the next steps
   MSW 3 needs Node 22+, and Node runs the `.ts` scripts directly from 22.18.
 
 ### 9. As few libraries as possible — Done
-In use: React, TanStack Query, pdf.js, Tailwind, MSW (mocks, development
-only), TypeScript. Not used, on purpose:
+In use: React, TanStack Query, pdf.js, Tailwind, lucide-react (icons), MSW
+(mocks, development only), TypeScript. Not used, on purpose:
 - **clsx / tailwind-merge:** not needed yet; plain class strings.
 - **axios:** `fetch` is enough.
 - **A router:** one screen.
-- **A state library:** `useState` is enough; TanStack Store if shared state
-  grows (see the POC).
+- **A state library:** `useState` and `useReducer` are enough; TanStack
+  Store if shared state grows (see the POC).
+- **A ready-made PDF viewer** (react-pdf, pdf.js's own viewer, paid ones):
+  scans have no text to select or search, and our toolbar shows only what
+  operators need. Reconsider when OCR adds text, or if annotations are needed.
 - **ESLint, Vitest:** not in this example yet; see "How we work" below.
 - **React Compiler:** not yet; its fast Vite integration is still
   experimental, and this code needs no extra memoization.
@@ -93,7 +97,7 @@ only), TypeScript. Not used, on purpose:
 - The scanner works in duplex, so pages come in pairs: page 1 = sheet 1
   recto, page 2 = sheet 1 verso, page 3 = sheet 2 recto, and so on. A blank
   verso is still a page. The rule lives in
-  `src/features/scan-viewer/sheets.ts`.
+  `src/features/pdf-viewer/viewer.ts`.
 - To ask the backend team: confirm the page order, and whether blank versos
   are kept or removed.
 
@@ -123,14 +127,17 @@ only), TypeScript. Not used, on purpose:
 
 ### 14. Folders by role — Done
 ```
-src/api/        one file per backend resource: fetch function + queryOptions
-src/features/   one folder per screen part (scan-viewer/), its components and hooks
-src/lib/        setup shared by features (pdf.js)
-src/mocks/      MSW handlers and mock files, development only
+src/api/                  one file per backend resource: fetch function + queryOptions
+src/features/scan-viewer/ gets a scan from the backend and opens it
+src/features/pdf-viewer/  the viewer: knows nothing about the backend, so it can be
+                          reused, or swapped for another viewer, without touching the rest
+src/lib/                  setup shared by features (pdf.js)
+src/mocks/                MSW handlers and mock files, development only
 ```
 - One component per file (Vite's hot reload works best that way).
-- Imports include the file extension (`./sheets.ts`), like Node requires.
-- Logic without React (like `sheets.ts`) goes in plain functions, easy to test.
+- Imports include the file extension (`./viewer.ts`), like Node requires.
+- Logic without React goes in plain functions, easy to test: `viewer.ts`
+  holds the viewer's state and what every button does (a reducer).
 
 ### 15. Accessibility basics — Done
 - Real `<button>`s, `<figure>` with a caption for each side, visible focus
@@ -146,24 +153,62 @@ src/mocks/      MSW handlers and mock files, development only
   the operator works). Scans of a few sheets are small enough.
 - **Replaced:** pdf.js loading the file itself from a URL with Range
   requests. Go back to that if documents get very large (tens of MB).
-- Drawing: each side is drawn as wide as its column, sharp on high-resolution
-  screens (capped at 2×); a new sheet, zoom or width cancels the drawing in
+- Drawing: pages are drawn at the chosen zoom, sharp on high-resolution
+  screens (capped at 2×); another page, zoom or turn cancels the drawing in
   progress; the PDF is closed when the viewer goes away.
 - pdf.js's fonts, colour profiles and image decoders are copied to
   `public/pdfjs` before dev and build; scanned PDFs often need them.
 
-### 24. Zoom — Done
-- **Decision:** one zoom for both sides, in steps from 50% to 400% of "fit
-  width" (`zoom.ts`): buttons − / + / Fit width, and the keys +, − and 0.
-  Zooming redraws the pages at the new size, so text and barcodes stay sharp;
-  the viewing area scrolls in both directions.
-- **Why:** operators compare front and back and need to read small print and
-  damaged barcodes; one zoom keeps the two sides at the same scale.
-- **Limit:** a canvas above about 16 million pixels fails in some browsers
-  (Safari first), so at the biggest zooms the page is drawn a little less
-  sharp instead of not at all.
-- Front and back sit side by side when there is room (640 px), one under the
-  other on narrow screens.
+### 24. Pages, front and back — Done
+- **Decision:** two ways to look at a scan. **One page** (default): Previous /
+  Next page, and "View the back / front" flips to the other side of the same
+  sheet. **Side by side**: front and back of a sheet together (one under the
+  other on narrow screens), Previous / Next then go by sheet.
+- **Why:** one page is big and easy to read; side by side is for comparing.
+- Turning (left / right) is per page: a sideways front doesn't turn its back.
+
+### 25. Zoom and fit — Done
+- **Decision:** 100% = the paper's real size on screen. Zoom in steps from 25%
+  to 400%, or **Fit page** (default: the whole page visible) / **Fit width**,
+  from − / + and a dropdown. One zoom for everything on screen.
+- **Why:** the usual meaning of 100%, the same as other PDF viewers; fit modes
+  follow the window size.
+- Zooming redraws the pages, so text and barcodes stay sharp. A canvas above
+  about 16 million pixels fails in some browsers (Safari first), so at the
+  biggest zooms the page is drawn a little less sharp instead of not at all.
+
+### 26. Toolbar with icons — Done
+- **Decision:** icons from `lucide-react` (only the icons used end up in the
+  app). Each icon button has a name for screen readers and a tooltip with its
+  keyboard shortcut; on/off buttons show their state (`aria-pressed`).
+- **Why:** a compact toolbar that still explains itself.
+
+### 27. Print and copy — Done
+- **Print** draws every page as an image at 150 dpi, with the turns chosen on
+  screen, and opens the browser's print dialog for those images only.
+  **Why:** it doesn't depend on the browser's built-in PDF viewer, which
+  company browsers sometimes turn off. Ctrl+P / Cmd+P prints the document,
+  not the screen.
+- **Copy** puts what is on screen (one page, or front and back) on the
+  clipboard as one image (144 dpi), to paste in a mail or a ticket.
+  Text can't be copied: scans have none until OCR (see "Later").
+- **Watch out:** both use the browser (print dialog, clipboard). Check them
+  once in the company's browser; some managed browsers block clipboard images.
+  The app says so when copying is refused.
+
+### 28. Keyboard shortcuts — Done
+| Key | Action |
+|---|---|
+| ← / → | previous / next page (or sheet) |
+| F | view the back / front |
+| S | side by side on / off |
+| + / − | zoom in / out |
+| 0 | back to fit page |
+| R / Shift+R | turn right / left |
+| Ctrl+P (Cmd+P) | print the document |
+
+- **Why:** operators who handle many documents go faster without the mouse.
+  Shortcuts are off while typing in a field.
 
 ## How we work
 
@@ -177,7 +222,7 @@ The recommended way to run this kind of project:
   (like `DOC-404`), not only the happy path.
 - **Checks before every push:** `npm run typecheck` today. Next to add:
   ESLint with `typescript-eslint` (code rules), Vitest for plain logic like
-  `sheets.ts`, reusing the MSW handlers for component tests, and a CI job
+  `viewer.ts`, reusing the MSW handlers for component tests, and a CI job
   running typecheck + lint + tests on every pull request.
 - **Small pull requests**, one feature or fix each.
 - **Decisions written here**, with the reason, when they're made.
@@ -185,6 +230,12 @@ The recommended way to run this kind of project:
   request, read the release notes, run the checks.
 
 ## Later steps (decided in the POC discussion)
+
+### OCR — Later
+- If the scans get OCR, it runs on the backend (once per document). Ask for a
+  searchable PDF (then: text selection and search with pdf.js's text layer) or
+  the words with their position (then: highlights, and a suggested barcode
+  value read from the digits under the bars).
 
 ### 17. Overview of many pages = images from the backend — Later
 - **Decision:** the overview shows page images made by the backend (about

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { isRenderCancelled, type PDFDocumentProxy, type RenderTask } from '../../lib/pdf.ts';
+import { CSS_PX_PER_PT, type Rotation } from './viewer.ts';
 
 // Above about 16 million pixels, browsers (Safari first) refuse to draw a
 // canvas. When zoomed far in, the page is drawn a little less sharp instead.
@@ -8,12 +9,14 @@ const MAX_CANVAS_PIXELS = 16_000_000;
 type PdfPageProps = {
   pdf: PDFDocumentProxy;
   pageNo: number;
-  /** Width to draw the page at, in CSS pixels. */
-  width: number;
+  /** 1 = 100%. */
+  scale: number;
+  /** Extra turn chosen by the user. */
+  rotation: Rotation;
 };
 
-// Draws one page at the given width, sharp on high-resolution screens.
-export default function PdfPage({ pdf, pageNo, width }: PdfPageProps) {
+// Draws one page, sharp on high-resolution screens.
+export default function PdfPage({ pdf, pageNo, scale, rotation }: PdfPageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -23,14 +26,14 @@ export default function PdfPage({ pdf, pageNo, width }: PdfPageProps) {
     void pdf.getPage(pageNo).then((page) => {
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
-      const scale = width / page.getViewport({ scale: 1 }).width;
-      const css = page.getViewport({ scale });
+      const angle = (page.rotate + rotation) % 360;
+      const css = page.getViewport({ scale: scale * CSS_PX_PER_PT, rotation: angle });
       const ratio = Math.min(
         window.devicePixelRatio || 1,
         2, // sharp, but not huge
         Math.sqrt(MAX_CANVAS_PIXELS / (css.width * css.height)),
       );
-      const viewport = page.getViewport({ scale: scale * ratio });
+      const viewport = page.getViewport({ scale: scale * CSS_PX_PER_PT * ratio, rotation: angle });
 
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
@@ -43,12 +46,12 @@ export default function PdfPage({ pdf, pageNo, width }: PdfPageProps) {
       });
     });
 
-    // Another page or zoom cancels the drawing still in progress.
+    // Another page, zoom or turn cancels the drawing still in progress.
     return () => {
       cancelled = true;
       task?.cancel();
     };
-  }, [pdf, pageNo, width]);
+  }, [pdf, pageNo, scale, rotation]);
 
   return <canvas ref={canvasRef} className="block bg-white shadow-md" />;
 }
