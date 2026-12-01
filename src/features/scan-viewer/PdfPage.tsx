@@ -4,14 +4,12 @@ import { isRenderCancelled, type PDFDocumentProxy, type RenderTask } from '../..
 type PdfPageProps = {
   pdf: PDFDocumentProxy;
   pageNo: number;
-  /** Extra turn chosen by the user: 0, 90, 180 or 270. */
-  rotation: number;
   /** Width to fill, in CSS pixels. */
   width: number;
 };
 
 // Draws one page as wide as `width`, sharp on high-resolution screens.
-export default function PdfPage({ pdf, pageNo, rotation, width }: PdfPageProps) {
+export default function PdfPage({ pdf, pageNo, width }: PdfPageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,10 +19,9 @@ export default function PdfPage({ pdf, pageNo, rotation, width }: PdfPageProps) 
     void pdf.getPage(pageNo).then((page) => {
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
-      const angle = (page.rotate + rotation) % 360;
-      const fit = width / page.getViewport({ scale: 1, rotation: angle }).width;
+      const fit = width / page.getViewport({ scale: 1 }).width;
       const ratio = Math.min(window.devicePixelRatio || 1, 2); // sharp, but not huge
-      const viewport = page.getViewport({ scale: fit * ratio, rotation: angle });
+      const viewport = page.getViewport({ scale: fit * ratio });
 
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
@@ -37,12 +34,12 @@ export default function PdfPage({ pdf, pageNo, rotation, width }: PdfPageProps) 
       });
     });
 
-    // A new page, angle or width cancels the drawing still in progress.
+    // Another page or a new width cancels the drawing still in progress.
     return () => {
       cancelled = true;
       task?.cancel();
     };
-  }, [pdf, pageNo, rotation, width]);
+  }, [pdf, pageNo, width]);
 
-  return <canvas ref={canvasRef} className="mx-auto block bg-white shadow-md" />;
+  return <canvas ref={canvasRef} className="block bg-white shadow-md" />;
 }

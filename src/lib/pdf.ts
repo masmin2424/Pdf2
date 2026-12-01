@@ -9,14 +9,12 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 const ASSETS = `${import.meta.env.BASE_URL}pdfjs/`;
 
-/** Starts loading a PDF. Call .destroy() on the result to stop and free it. */
-export function openPdf(url: string): PDFDocumentLoadingTask {
+/** Opens a PDF from its bytes. Call .destroy() on the result to free it. */
+export function openPdf(bytes: ArrayBuffer): PDFDocumentLoadingTask {
   return pdfjs.getDocument({
-    url,
-    // Download only the parts needed for the page on screen
-    // (the server must support HTTP Range requests; most do).
-    disableAutoFetch: true,
-    disableStream: true,
+    // pdf.js takes over the bytes it receives, so it gets a copy: the
+    // original stays usable in TanStack Query's cache.
+    data: new Uint8Array(bytes.slice(0)),
     standardFontDataUrl: `${ASSETS}standard_fonts/`,
     cMapUrl: `${ASSETS}cmaps/`,
     wasmUrl: `${ASSETS}wasm/`,
@@ -24,7 +22,7 @@ export function openPdf(url: string): PDFDocumentLoadingTask {
   });
 }
 
-/** True when a drawing was stopped on purpose (new page, angle or size). */
+/** True when a drawing was stopped on purpose (other page or new size). */
 export function isRenderCancelled(err: unknown): boolean {
   return err instanceof pdfjs.RenderingCancelledException;
 }

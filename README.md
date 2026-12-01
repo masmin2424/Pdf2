@@ -1,109 +1,81 @@
-# PDF queue viewer
+# Scan viewer: recto / verso
 
-A small React demo: a queue of documents on the left; click one and its PDF
-opens on the right, one page at a time, as wide as the panel, with Prev, Next
-and Rotate.
+A small, clean React example: one call to the backend gets a scanned
+document (PDF), and the app shows it sheet by sheet, recto and verso side by
+side, with Previous / Next sheet.
 
-The data comes from a backend over HTTP. For now that backend is a fake one
-(`mock-api/`), a small Node server you start on its own, like the real
-backend. The app makes real requests, which you can see in the browser's
-Network tab, and the app's code doesn't know it's a mock.
+The backend is mocked with MSW, so the example runs on its own.
 
 Stack: TypeScript, React 19, Vite 8, Tailwind CSS 4, TanStack Query 5,
-pdf.js 6. All versions are pinned exactly (no `^`), and `.npmrc` keeps it that
-way.
+pdf.js 6, MSW 3. All versions are pinned exactly (no `^`).
 
-Every choice and the reason behind it: [docs/DECISIONS.md](docs/DECISIONS.md).
+Every choice and the reason behind it, plus how we work:
+[docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Run it
 
-Needs Node 22.18 or newer (it runs the mock's TypeScript files directly).
+Needs Node 22.18 or newer.
 
 ```bash
 npm install
-```
-
-Then use two terminals:
-
-```bash
-# terminal 1: the fake backend (http://localhost:3001)
-npm run api
-
-# terminal 2: the front-end (http://localhost:5173)
 npm run dev
 ```
 
-Open http://localhost:5173. Terminal 1 shows every request the front-end
-makes. If the API isn't running, the queue says so and offers "Try again".
+Open http://localhost:5173. The browser console shows `[MSW] Mocking
+enabled.`, and the call appears in the Network tab.
 
 | Command | What it does |
 |---|---|
-| `npm run api` | the fake backend |
-| `npm run dev` | the front-end, with hot reload |
-| `npm run typecheck` | checks the TypeScript (app, mock, config) |
-| `npm run build` | type check, then production build in `dist/` |
+| `npm run dev` | the app, with the mocks on (hot reload) |
+| `npm run typecheck` | checks the TypeScript |
+| `npm run build` | type check, then production build in `dist/` (no mocks) |
 
-`npm run dev` and `npm run build` first copy pdf.js's fonts, colour profiles
-and image decoders from `node_modules/pdfjs-dist` to `public/pdfjs`
-(`scripts/copy-pdfjs-assets.ts`). Scanned PDFs often need them.
+## The one call
 
-Vite doesn't check types while you work (your editor does); run
-`npm run typecheck` before you push.
+```
+GET /api/documents/:id/pdf  →  the scan, application/pdf
+```
 
-## The fake backend
+Pages come in pairs, as the scanner works in duplex: page 1 = sheet 1 recto,
+page 2 = sheet 1 verso, and so on (`src/features/scan-viewer/sheets.ts`).
 
-| Request | Answer |
-|---|---|
-| `GET /api/queue` | `QueueDocument[]`: `{ id, fileName, reason, pdfUrl }`, 30 documents |
-| `GET /api/documents/:id/pdf` | the PDF, with HTTP Range support |
+- `src/api/documents.ts`: the call (fetch + `queryOptions`).
+- `src/mocks/handlers.ts`: the fake answer (MSW). Use the id `DOC-404` in
+  `src/App.tsx` to see the error screen.
 
-- `mock-api/data.ts`: the documents (change the count or the reasons here).
-  It uses the app's `QueueDocument` type, so the mock follows the contract.
-- `mock-api/server.ts`: the server (Node only, no library), with a
-  150–600 ms delay like a real network. It restarts by itself when you change
-  a file in `mock-api/` (`node --watch`).
-- `mock-api/pdfs/`: the three test PDFs (fake documents).
+## Use the real backend
 
-The front-end calls `/api/...` on its own address and Vite passes the calls
-on to the backend (`server.proxy` in `vite.config.ts`), so no CORS setup is
-needed.
+Turn the mocks off and give the backend's address; no code change:
+
+```bash
+VITE_API_MOCKS=false API_URL=https://your-backend.example npm run dev
+```
+
+Vite passes `/api` calls on to the backend, so no CORS setup is needed.
 
 ## Files
 
 ```
 src/
-  main.tsx                     React + TanStack Query setup
-  App.tsx                      layout: queue | viewer
-  index.css                    @import "tailwindcss"
-  lib/pdf.ts                   pdf.js setup (legacy build, worker, assets)
-  features/
-    queue/types.ts             QueueDocument: what the backend sends
-    queue/api.ts               GET /api/queue + queueQuery (queryOptions)
-    queue/Queue.tsx            the list
-    viewer/PdfViewer.tsx       opens the PDF, toolbar, page state
-    viewer/PdfPage.tsx         draws one page on a canvas
-    viewer/useElementWidth.ts  panel width (ResizeObserver)
-mock-api/                      the fake backend: npm run api
-scripts/copy-pdfjs-assets.ts   copies pdf.js's support files
-docs/DECISIONS.md              what we decided and why
-tsconfig.app.json              TypeScript for the browser code (src/)
-tsconfig.node.json             TypeScript for Node (mock-api, scripts, vite.config.ts)
+  main.tsx                         starts the mocks (dev), then React
+  App.tsx                          shows one document
+  env.d.ts                         types for Vite's env and MSW
+  index.css                        @import "tailwindcss"
+  api/
+    documents.ts                   GET /api/documents/:id/pdf
+  features/scan-viewer/
+    ScanViewer.tsx                 loads the scan, sheet navigation
+    SheetFace.tsx                  one side (recto or verso) with its label
+    PdfPage.tsx                    draws one page on a canvas
+    sheets.ts                      pages ↔ sheets (recto / verso)
+    usePdfDocument.ts              opens the PDF bytes with pdf.js
+    useElementWidth.ts             width of a column (ResizeObserver)
+  lib/
+    pdf.ts                         pdf.js setup
+  mocks/
+    handlers.ts                    the fake backend (MSW)
+    files/scan-duplex.pdf          the sample scan: 3 sheets
+scripts/copy-pdfjs-assets.ts       copies pdf.js's fonts and decoders
+docs/DECISIONS.md                  what we decided and why
+.env.development                   VITE_API_MOCKS=true
 ```
-
-## Connect the real backend
-
-No code changes: start the front-end with the real backend's address.
-
-```bash
-API_URL=https://your-backend.example npm run dev
-```
-
-The backend must answer the same two requests. For fast PDFs, it should
-support HTTP Range requests: pdf.js then downloads only the parts needed for
-the page on screen.
-
-## Why it stays fast
-
-- Choosing another document closes the previous PDF and stops its download.
-- Changing page, rotation or window size cancels the drawing in progress.
-- Pages are drawn sharp on high-resolution screens, capped at 2× to save memory.

@@ -1,7 +1,7 @@
 # Decisions
 
 What we decided for the barcode repair screen, and why. When a decision
-changes, update its entry and say what replaced it, so the history stays
+changes, update its entry and note what it replaced, so the history stays
 readable. Last update: 1 December 2026.
 
 Status: **Done** = in this repo. **Later** = decided, for the next steps
@@ -17,11 +17,13 @@ Status: **Done** = in this repo. **Later** = decided, for the next steps
 - **Why:** the backend is not ours to build; a shared contract lets both
   teams work at the same time.
 
-### 2. Start small: queue + PDF viewer — Done
-- **Decision:** first a list of documents to repair and the PDF of the one
-  selected. The page overview, recto/verso flip and repair form come next
-  (see 17–23).
-- **Why:** get the base right (fast, clean code) before adding features.
+### 2. Start with one call: a scan, recto and verso — Done
+- **Decision:** this example does one thing: get a scanned document from the
+  backend (one call) and show it sheet by sheet, recto and verso side by side.
+- **Why:** a small, clear base to build on. The repair queue, the page
+  overview and the repair form come next (see 17–23).
+- **Replaced:** an earlier version also had a repair queue; it was removed
+  from this example to keep it focused.
 
 ## Stack and tooling
 
@@ -30,16 +32,15 @@ Status: **Done** = in this repo. **Later** = decided, for the next steps
   and build.
 
 ### 4. TypeScript, strict — Done
-- **Decision:** everything is TypeScript: the app, the mock API, the scripts
-  and the Vite config. `npm run typecheck` (`tsc -b`) checks it, and
-  `npm run build` runs the check first.
-- **Why:** catches mistakes on the backend data (`doc.pdfURL` instead of
-  `doc.pdfUrl`), on pdf.js options after an update, and makes changes safer
-  when the real backend arrives. No runtime cost: Vite and Node remove the
-  types.
+- **Decision:** the app, the mocks, the scripts and the Vite config are
+  TypeScript. `npm run typecheck` (`tsc -b`) checks it, and `npm run build`
+  runs the check first.
+- **Why:** catches mistakes on backend data and on pdf.js options after an
+  update, and makes changes safer when the real backend arrives. No runtime
+  cost: Vite and Node remove the types.
 - **How:** `erasableSyntaxOnly` keeps the code "JavaScript + types" (no
-  `enum` or `namespace`), so Node can run the mock's `.ts` files directly.
-  Two configs: `tsconfig.app.json` (browser) and `tsconfig.node.json` (Node).
+  `enum` or `namespace`). Two configs: `tsconfig.app.json` (browser code in
+  `src/`) and `tsconfig.node.json` (Vite config and scripts, run by Node).
 - **Version:** TypeScript 6.0. TypeScript 7 (the new, faster compiler) has
   just come out; we move to it once our tools support it.
 
@@ -51,90 +52,121 @@ Status: **Done** = in this repo. **Later** = decided, for the next steps
 - **Watch out:** needs Chrome/Edge 111+, Safari 16.4+, Firefox 128+. Version
   4.2.2 or newer is needed for Vite 8.
 
-### 6. TanStack Query for backend data — Done
-- **Decision:** every backend call goes through TanStack Query, described
-  with `queryOptions` (key + fetch together) and cancelled with the
-  `signal` when it is no longer needed.
-- **Why:** caching, loading and error states, retries, refetching; no
-  home-made fetching code.
+### 6. TanStack Query for every backend call — Done
+- **Decision:** each backend call is a function in `src/api/` plus its
+  `queryOptions` (key + fetch together); components use `useQuery`. The
+  `signal` cancels a call that is no longer needed.
+- **Why:** loading and error states, retries, caching and prefetching for
+  free, the same way for every call.
 
-### 7. pdf.js for the PDF viewer — Done
+### 7. pdf.js to draw the pages — Done
 - **Decision:** `pdfjs-dist`, legacy build.
 - **Why:** the reference PDF library for the web; the legacy build also runs
-  in older company browsers. A colleague's viewer can replace ours later:
-  `PdfViewer` only needs `url` and `title`.
+  in older company browsers. A colleague's viewer can replace ours later.
 
 ### 8. Exact versions, Node 22.18+ — Done
 - **Decision:** versions are pinned exactly (no `^`); `.npmrc` has
   `save-exact=true`. Node 22.18 or newer.
 - **Why:** everyone installs the same thing. pdf.js 6.4 needs Node 22.13+,
-  and Node runs `.ts` files by itself from 22.18.
+  MSW 3 needs Node 22+, and Node runs the `.ts` scripts directly from 22.18.
 
 ### 9. As few libraries as possible — Done
-Not used, on purpose:
+In use: React, TanStack Query, pdf.js, Tailwind, MSW (mocks, development
+only), TypeScript. Not used, on purpose:
 - **clsx / tailwind-merge:** not needed yet; plain class strings.
 - **axios:** `fetch` is enough.
 - **A router:** one screen.
 - **A state library:** `useState` is enough; TanStack Store if shared state
   grows (see the POC).
-- **MSW:** our own small mock server (see 11) shows real requests and needs
-  no service worker (some company browsers block them).
-- **ESLint:** not in this demo; add it with `typescript-eslint` in the real
-  app.
+- **ESLint, Vitest:** not in this example yet; see "How we work" below.
 - **React Compiler:** not yet; its fast Vite integration is still
   experimental, and this code needs no extra memoization.
 
-## Backend and mock
+## Backend and mocks
 
 ### 10. The API contract — Done
 | Request | Answer |
 |---|---|
-| `GET /api/queue` | `QueueDocument[]`: `{ id, fileName, reason, pdfUrl }` |
-| `GET /api/documents/:id/pdf` | the PDF, with HTTP Range support |
+| `GET /api/documents/:id/pdf` | the scan as `application/pdf` |
 
-- The type lives in `src/features/queue/types.ts`; the mock uses the same
-  type, so the two can't drift apart.
-- **Range support** matters: pdf.js then downloads only the parts of a big
-  PDF needed for the page on screen.
+- The scanner works in duplex, so pages come in pairs: page 1 = sheet 1
+  recto, page 2 = sheet 1 verso, page 3 = sheet 2 recto, and so on. A blank
+  verso is still a page. The rule lives in
+  `src/features/scan-viewer/sheets.ts`.
+- To ask the backend team: confirm the page order, and whether blank versos
+  are kept or removed.
 
-### 11. The mock is a separate server — Done
-- **Decision:** `mock-api/server.ts`, a small Node server with no library:
-  `npm run api` (port 3001) next to `npm run dev`. 150–600 ms delay, logs
-  every request, restarts when a file changes.
-- **Why:** it behaves like the real backend: real HTTP requests, visible in
-  the Network tab and in its terminal.
+### 11. Mocks with MSW — Done
+- **Decision:** the fake backend is MSW 3 with its official Vite plugin.
+  Each backend call has one handler in `src/mocks/handlers.ts`; mock files
+  (the sample scan) are in `src/mocks/files/`.
+- **On and off:** `VITE_API_MOCKS=true` in `.env.development` turns the mocks
+  on with `npm run dev`. They never reach production: the plugin does nothing
+  in a build and the mock code is only loaded in development.
+- **Why:** the modern standard for front-end mocks. The handlers read like the
+  API itself, the app code doesn't know it's mocked, the calls still show in
+  the Network tab, and the same handlers can be reused in tests later.
+- **Replaced:** a separate Node mock server (`npm run api`). MSW needs no
+  second terminal and much less code.
 
-### 12. Vite passes /api to the backend — Done
-- **Decision:** the app calls `/api/...` on its own address; Vite's proxy
-  sends it to `API_URL` (default: the mock).
-- **Why:** same address for the browser, so no CORS setup; switching to the
-  real backend is `API_URL=https://… npm run dev`, with no code change.
+### 12. The real backend — Done
+- With the mocks off, Vite's proxy sends `/api` to `API_URL`:
+  `VITE_API_MOCKS=false API_URL=https://… npm run dev`. The browser stays on
+  one address, so no CORS setup is needed. No code change.
 
 ### 13. Errors — Done
-- When the backend doesn't answer, the queue says so and offers "Try again".
-- The answers are not checked at runtime yet: we trust the contract. If the
-  real backend sends unexpected data, add a schema check in `api.ts`.
+- When the call fails, the viewer says so and offers "Try again". The mock
+  answers 404 for the id `DOC-404` to try it.
 
 ## Code organisation
 
-### 14. Feature folders — Done
-- `src/features/queue`, `src/features/viewer`, shared code in `src/lib`.
+### 14. Folders by role — Done
+```
+src/api/        one file per backend resource: fetch function + queryOptions
+src/features/   one folder per screen part (scan-viewer/), its components and hooks
+src/lib/        setup shared by features (pdf.js)
+src/mocks/      MSW handlers and mock files, development only
+```
 - One component per file (Vite's hot reload works best that way).
-- Imports include the file extension (`./api.ts`): Node needs it for the mock,
-  and the whole project does the same.
+- Imports include the file extension (`./sheets.ts`), like Node requires.
+- Logic without React (like `sheets.ts`) goes in plain functions, easy to test.
 
 ### 15. Accessibility basics — Done
-- Real `<button>`s, `aria-current` on the selected document, visible focus
+- Real `<button>`s, `<figure>` with a caption for each side, visible focus
   ring for keyboard users.
 
-### 16. PDF viewer performance — Done
-- The PDF opens once per document; choosing another one closes it and stops
-  its download (`key={doc.id}` + `destroy()`).
-- One page at a time, as wide as the panel.
-- A new page, angle or window size cancels the drawing in progress.
-- Sharp on high-resolution screens, capped at 2× to save memory.
+### 16. How the PDF is loaded and drawn — Done
+- **Decision:** the app downloads the whole PDF with its API call (TanStack
+  Query), then gives the bytes to pdf.js.
+- **Why:** one clear call, with the same error handling, caching and
+  prefetching as any other call (useful later to load the next document while
+  the operator works). Scans of a few sheets are small enough.
+- **Replaced:** pdf.js loading the file itself from a URL with Range
+  requests. Go back to that if documents get very large (tens of MB).
+- Drawing: each side is drawn as wide as its column, sharp on high-resolution
+  screens (capped at 2×); a new sheet or width cancels the drawing in
+  progress; the PDF is closed when the viewer goes away.
 - pdf.js's fonts, colour profiles and image decoders are copied to
   `public/pdfjs` before dev and build; scanned PDFs often need them.
+
+## How we work
+
+The recommended way to run this kind of project:
+
+- **Contract first.** A new backend call starts in `docs/DECISIONS.md` (or the
+  backend team's API description), then: the fetch + `queryOptions` in
+  `src/api/`, the MSW handler in `src/mocks/handlers.ts`, then the screen.
+  The front-end can be finished before the backend exists.
+- **Mocks cover the hard cases too:** errors, empty answers, slow answers
+  (like `DOC-404`), not only the happy path.
+- **Checks before every push:** `npm run typecheck` today. Next to add:
+  ESLint with `typescript-eslint` (code rules), Vitest for plain logic like
+  `sheets.ts`, reusing the MSW handlers for component tests, and a CI job
+  running typecheck + lint + tests on every pull request.
+- **Small pull requests**, one feature or fix each.
+- **Decisions written here**, with the reason, when they're made.
+- **Updates on purpose:** versions are pinned; update them in their own pull
+  request, read the release notes, run the checks.
 
 ## Later steps (decided in the POC discussion)
 
@@ -164,13 +196,12 @@ Not used, on purpose:
 - Each change sends the version it was based on; if someone changed it in
   between, the backend answers 409 and the app reloads the document.
 
-### 22. Recto / verso — Later
-- Scans are duplex sheets. Each sheet can be flipped, and one button flips all
-  of them; blank versos load no image.
+### 22. Recto / verso in the overview — Later
+- One button flips all sheets to their verso; blank versos load no image.
 
 ### 23. Layout — Later
-- Document list on the left, 5 page previews per row, repair panel on the
-  right.
+- Document list (repair queue) on the left, 5 page previews per row, repair
+  panel on the right.
 
 ## Notes
 
