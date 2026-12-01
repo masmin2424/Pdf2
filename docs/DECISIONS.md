@@ -17,13 +17,14 @@ Status: **Done** = in this repo. **Later** = decided, for the next steps
 - **Why:** the backend is not ours to build; a shared contract lets both
   teams work at the same time.
 
-### 2. Start with one call: a scan, recto and verso — Done
-- **Decision:** this example does one thing: get a scanned document from the
-  backend (one call) and show it sheet by sheet, recto and verso side by side.
+### 2. Start with one call: one scanned sheet, front and back, with zoom — Done
+- **Decision:** this example does one thing: get a scanned sheet from the
+  backend (one call, one PDF of two pages) and show its front and back side
+  by side, with zoom. If a scan has more sheets, Previous / Next appear.
 - **Why:** a small, clear base to build on. The repair queue, the page
   overview and the repair form come next (see 17–23).
-- **Replaced:** an earlier version also had a repair queue; it was removed
-  from this example to keep it focused.
+- **Replaced:** an earlier version also had a repair queue, then a sample of
+  three sheets; both were removed from this example to keep it focused.
 
 ## Stack and tooling
 
@@ -134,6 +135,8 @@ src/mocks/      MSW handlers and mock files, development only
 ### 15. Accessibility basics — Done
 - Real `<button>`s, `<figure>` with a caption for each side, visible focus
   ring for keyboard users.
+- The zoom buttons have names for screen readers ("Zoom in", "Zoom out"),
+  and the percentage is announced when it changes.
 
 ### 16. How the PDF is loaded and drawn — Done
 - **Decision:** the app downloads the whole PDF with its API call (TanStack
@@ -144,10 +147,23 @@ src/mocks/      MSW handlers and mock files, development only
 - **Replaced:** pdf.js loading the file itself from a URL with Range
   requests. Go back to that if documents get very large (tens of MB).
 - Drawing: each side is drawn as wide as its column, sharp on high-resolution
-  screens (capped at 2×); a new sheet or width cancels the drawing in
+  screens (capped at 2×); a new sheet, zoom or width cancels the drawing in
   progress; the PDF is closed when the viewer goes away.
 - pdf.js's fonts, colour profiles and image decoders are copied to
   `public/pdfjs` before dev and build; scanned PDFs often need them.
+
+### 24. Zoom — Done
+- **Decision:** one zoom for both sides, in steps from 50% to 400% of "fit
+  width" (`zoom.ts`): buttons − / + / Fit width, and the keys +, − and 0.
+  Zooming redraws the pages at the new size, so text and barcodes stay sharp;
+  the viewing area scrolls in both directions.
+- **Why:** operators compare front and back and need to read small print and
+  damaged barcodes; one zoom keeps the two sides at the same scale.
+- **Limit:** a canvas above about 16 million pixels fails in some browsers
+  (Safari first), so at the biggest zooms the page is drawn a little less
+  sharp instead of not at all.
+- Front and back sit side by side when there is room (640 px), one under the
+  other on narrow screens.
 
 ## How we work
 

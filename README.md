@@ -1,8 +1,9 @@
-# Scan viewer: recto / verso
+# Scan viewer: front and back
 
-A small, clean React example: one call to the backend gets a scanned
-document (PDF), and the app shows it sheet by sheet, recto and verso side by
-side, with Previous / Next sheet.
+A small, clean React example: one call to the backend gets a scanned sheet
+(one PDF: page 1 = front, page 2 = back), and the app shows both sides next to
+each other, with zoom (− / + / Fit width, or the keys +, − and 0).
+If a scan has more sheets, Previous / Next appear.
 
 The backend is mocked with MSW, so the example runs on its own.
 
@@ -36,8 +37,9 @@ enabled.`, and the call appears in the Network tab.
 GET /api/documents/:id/pdf  →  the scan, application/pdf
 ```
 
-Pages come in pairs, as the scanner works in duplex: page 1 = sheet 1 recto,
-page 2 = sheet 1 verso, and so on (`src/features/scan-viewer/sheets.ts`).
+Pages come in pairs, as the scanner works in duplex: page 1 = sheet 1 front
+(recto), page 2 = sheet 1 back (verso), and so on
+(`src/features/scan-viewer/sheets.ts`).
 
 - `src/api/documents.ts`: the call (fetch + `queryOptions`).
 - `src/mocks/handlers.ts`: the fake answer (MSW). Use the id `DOC-404` in
@@ -64,17 +66,19 @@ src/
   api/
     documents.ts                   GET /api/documents/:id/pdf
   features/scan-viewer/
-    ScanViewer.tsx                 loads the scan, sheet navigation
-    SheetFace.tsx                  one side (recto or verso) with its label
-    PdfPage.tsx                    draws one page on a canvas
-    sheets.ts                      pages ↔ sheets (recto / verso)
+    ScanViewer.tsx                 loads the scan, layout, zoom keys
+    ZoomControls.tsx               − 100% + and Fit width
+    zoom.ts                        the zoom steps (50% to 400%)
+    SheetFace.tsx                  one side (front or back) with its label
+    PdfPage.tsx                    draws one page on a canvas, at any width
+    sheets.ts                      pages ↔ sheets (front / back)
     usePdfDocument.ts              opens the PDF bytes with pdf.js
-    useElementWidth.ts             width of a column (ResizeObserver)
+    useElementWidth.ts             width of the viewing area (ResizeObserver)
   lib/
     pdf.ts                         pdf.js setup
   mocks/
     handlers.ts                    the fake backend (MSW)
-    files/scan-duplex.pdf          the sample scan: 3 sheets
+    files/scan-front-back.pdf      the sample scan: one sheet, front and back
 scripts/copy-pdfjs-assets.ts       copies pdf.js's fonts and decoders
 docs/DECISIONS.md                  what we decided and why
 .env.development                   VITE_API_MOCKS=true
