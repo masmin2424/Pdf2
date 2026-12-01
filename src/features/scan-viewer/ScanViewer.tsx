@@ -12,7 +12,8 @@ type ScanViewerProps = {
   documentId: string;
 };
 
-// Gets the scan from the backend and shows it sheet by sheet: recto and verso side by side.
+// Gets the scan from the backend and shows it sheet by sheet: recto and verso side by side
+// (one under the other on narrow screens).
 // Use it with key={documentId} so that another document starts on sheet 1.
 export default function ScanViewer({ documentId }: ScanViewerProps) {
   const { data: bytes, isPending, isError, error, refetch, isFetching } = useQuery(documentPdfQuery(documentId));
@@ -38,20 +39,20 @@ export default function ScanViewer({ documentId }: ScanViewerProps) {
 
   return (
     <section className="flex h-full flex-col">
-      <header className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2">
-        <h1 className="mr-auto font-semibold">{documentId}</h1>
+      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2">
+        <h1 className="basis-full font-semibold sm:mr-auto sm:basis-auto">{documentId}</h1>
         <button type="button" className={button} onClick={() => setSheet((s) => s - 1)} disabled={sheet <= 1}>
-          ‹ Previous sheet
+          ‹ Previous
         </button>
         <span className="tabular-nums">
           Sheet {sheet} of {sheetCount}
         </span>
         <button type="button" className={button} onClick={() => setSheet((s) => s + 1)} disabled={sheet >= sheetCount}>
-          Next sheet ›
+          Next ›
         </button>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-6 overflow-auto p-6">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-auto p-4 md:grid-cols-2 md:p-6">
         <SheetFace side="Recto" pdf={pdf} pageNo={recto} />
         <SheetFace side="Verso" pdf={pdf} pageNo={verso} />
       </div>
