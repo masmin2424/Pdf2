@@ -1,7 +1,8 @@
 import { queryOptions } from '@tanstack/react-query';
+import type { QueueDocument } from './types.ts';
 
 // The documents to repair, from the backend (the mock in mock-api/ for now).
-async function fetchQueue(signal) {
+async function fetchQueue(signal: AbortSignal): Promise<QueueDocument[]> {
   const res = await fetch('/api/queue', { signal });
   if (!res.ok) {
     throw new Error(
@@ -10,7 +11,7 @@ async function fetchQueue(signal) {
         : `The queue could not be loaded (${res.status})`,
     );
   }
-  return res.json(); // [{ id, fileName, reason, pdfUrl }]
+  return res.json() as Promise<QueueDocument[]>;
 }
 
 // Key and fetch function together, so every component asks for the queue the same way.

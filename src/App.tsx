@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import Queue from './features/queue/Queue.jsx';
-import PdfViewer from './features/viewer/PdfViewer.jsx';
+import Queue from './features/queue/Queue.tsx';
+import type { QueueDocument } from './features/queue/types.ts';
+import PdfViewer from './features/viewer/PdfViewer.tsx';
 
 export default function App() {
-  const [doc, setDoc] = useState(null);
+  const [doc, setDoc] = useState<QueueDocument | null>(null);
 
   return (
     <div className="grid h-dvh grid-cols-[280px_1fr] bg-slate-100 text-sm text-slate-900">

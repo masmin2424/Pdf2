@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
-import { openPdf } from '../../lib/pdf.js';
-import PdfPage from './PdfPage.jsx';
-import { useElementWidth } from './useElementWidth.js';
+import { openPdf, type PDFDocumentProxy } from '../../lib/pdf.ts';
+import PdfPage from './PdfPage.tsx';
+import { useElementWidth } from './useElementWidth.ts';
 
 const button =
   'cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-40';
 
+type PdfViewerProps = {
+  url: string;
+  title: string;
+};
+
 // One page at a time, as wide as the panel. Use it with key={doc.id}
 // so that choosing another document starts a fresh viewer.
-export default function PdfViewer({ url, title }) {
-  const [pdf, setPdf] = useState(null);
-  const [error, setError] = useState(null);
+export default function PdfViewer({ url, title }: PdfViewerProps) {
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [pageNo, setPageNo] = useState(1);
   const [rotation, setRotation] = useState(0);
-  const [area, setArea] = useState(null);
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
   const width = useElementWidth(area);
 
   // Open the PDF; closing it stops the download and frees the memory.
@@ -21,12 +26,16 @@ export default function PdfViewer({ url, title }) {
     let active = true;
     const task = openPdf(url);
     task.promise.then(
-      (doc) => active && setPdf(doc),
-      (err) => active && setError(err.message),
+      (doc) => {
+        if (active) setPdf(doc);
+      },
+      (err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : String(err));
+      },
     );
     return () => {
       active = false;
-      task.destroy();
+      void task.destroy();
     };
   }, [url]);
 

@@ -1,17 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
-import { queueQuery } from './api.js';
+import { queueQuery } from './api.ts';
+import type { QueueDocument } from './types.ts';
 
-export default function Queue({ selectedId, onSelect }) {
-  const { data: docs, isPending, error, refetch, isFetching } = useQuery(queueQuery);
+type QueueProps = {
+  selectedId: string | undefined;
+  onSelect: (doc: QueueDocument) => void;
+};
+
+export default function Queue({ selectedId, onSelect }: QueueProps) {
+  const { data: docs, isPending, isError, error, refetch, isFetching } = useQuery(queueQuery);
 
   if (isPending) return <p className="p-4 text-slate-500">Loading…</p>;
-  if (error) {
+  if (isError) {
     return (
       <div className="space-y-2 p-4">
         <p className="text-red-700">{error.message}</p>
         <button
           type="button"
-          onClick={() => refetch()}
+          onClick={() => void refetch()}
           disabled={isFetching}
           className="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 hover:bg-slate-50 disabled:cursor-default disabled:opacity-40"
         >
