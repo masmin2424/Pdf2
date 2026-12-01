@@ -2,10 +2,24 @@ import { useQuery } from '@tanstack/react-query';
 import { queueQuery } from './api.js';
 
 export default function Queue({ selectedId, onSelect }) {
-  const { data: docs, isPending, error } = useQuery(queueQuery);
+  const { data: docs, isPending, error, refetch, isFetching } = useQuery(queueQuery);
 
   if (isPending) return <p className="p-4 text-slate-500">Loading…</p>;
-  if (error) return <p className="p-4 text-red-700">{error.message}</p>;
+  if (error) {
+    return (
+      <div className="space-y-2 p-4">
+        <p className="text-red-700">{error.message}</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 hover:bg-slate-50 disabled:cursor-default disabled:opacity-40"
+        >
+          {isFetching ? 'Trying…' : 'Try again'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <ul className="space-y-0.5 p-1.5">

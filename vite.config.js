@@ -1,12 +1,16 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { mockApi } from './mock-api/plugin.js';
+
+// Where the backend runs: the mock (npm run api) by default. For the real
+// backend, start the front-end with API_URL=https://... npm run dev
+const API_URL = process.env.API_URL ?? 'http://localhost:3001';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), mockApi()],
-
-  // When the real backend is ready: remove mockApi() above and send /api
-  // to the backend instead (change the address):
-  // server: { proxy: { '/api': 'http://localhost:8080' } },
+  plugins: [react(), tailwindcss()],
+  server: {
+    // The browser calls /api on the front-end's own address; Vite passes
+    // the call on to the backend, so no CORS setup is needed.
+    proxy: { '/api': API_URL },
+  },
 });

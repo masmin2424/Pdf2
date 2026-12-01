@@ -1,10 +1,15 @@
 import { queryOptions } from '@tanstack/react-query';
 
-// The documents to repair, from the backend. In development the fake
-// backend in mock-api/ answers; later the real one does. This code stays the same.
+// The documents to repair, from the backend (the mock in mock-api/ for now).
 async function fetchQueue(signal) {
   const res = await fetch('/api/queue', { signal });
-  if (!res.ok) throw new Error(`The queue could not be loaded (${res.status})`);
+  if (!res.ok) {
+    throw new Error(
+      res.status >= 500
+        ? `The backend is not answering (${res.status}). Is the API running? (npm run api)`
+        : `The queue could not be loaded (${res.status})`,
+    );
+  }
   return res.json(); // [{ id, fileName, reason, pdfUrl }]
 }
 
