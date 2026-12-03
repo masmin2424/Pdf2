@@ -86,7 +86,8 @@ In use: React, TanStack Query, pdf.js, Tailwind, lucide-react (icons), MSW
   and back, turns, the page's kind). Reconsider if selecting and searching
   text, or annotations, become important.
   react-pdf-viewer is also ruled out for security: it only works with
-  pdf.js 2.x and 3.x, older than the fix for CVE-2024-4367 (see 30).
+  pdf.js 2.x and 3.x, older than the fix for CVE-2024-4367 (see 30), with
+  older image decoders (see 31).
 - **ESLint, Vitest:** not in this example yet; see "How we work" below.
 - **React Compiler:** not yet; its fast Vite integration is still
   experimental, and this code needs no extra memoization.
@@ -161,7 +162,7 @@ src/mocks/                MSW handlers and mock files, development only
   screens (capped at 2×); another page, zoom or turn cancels the drawing in
   progress; the PDF is closed when the viewer goes away.
 - pdf.js's fonts, colour profiles and image decoders are copied to
-  `public/pdfjs` before dev and build; scanned PDFs often need them.
+  `public/pdfjs` before dev and build; scanned PDFs often need them (see 31).
 
 ### 24. Pages, front and back — Done
 - **Decision:** two ways to look at a scan. **One page** (default): Previous /
@@ -251,7 +252,7 @@ src/mocks/                MSW handlers and mock files, development only
 - **Already covered:** text pages may use fonts the PDF doesn't include; the
   fonts and character maps copied by `copy-pdfjs-assets.ts` handle that. Scans
   may use special image compressions (JBIG2, JPEG 2000); the decoders copied
-  by the same script handle those.
+  by the same script handle those (see 31).
 - **Sample:** `src/mocks/files/page-types.pdf`, 4 pages, one of each kind,
   with lorem ipsum, fake barcodes and the page's type as its title (pages 2
   and 4 are both "image + text": OCR, then a stamp). Made once with a
@@ -279,6 +280,65 @@ src/mocks/                MSW handlers and mock files, development only
 - **Why not a wrapper:** a wrapper decides the pdf.js version for us and
   updates later. react-pdf-viewer is the extreme case: it only supports
   pdf.js 2.x and 3.x, all older than the fix.
+
+### 31. pdf.js's extra files and image encodings — Done
+- **What the files are:** pdf.js downloads them only when a PDF needs them,
+  from our own server (`/pdfjs/…`), never from an outside site (CDN):
+
+  | Folder | What it is | Used when |
+  |---|---|---|
+  | `standard_fonts` | fonts shaped like Helvetica, Times, Courier | a PDF uses one of these fonts without including it (pages made by software) |
+  | `cmaps` | character maps (about 170) | text in some encodings, mostly Asian scripts |
+  | `wasm` | decoders in WebAssembly: `openjpeg.wasm` (JPEG 2000), `jbig2.wasm` (JBIG2), `qcms_bg.wasm` (colours) | scans in those encodings |
+  | `iccs` | colour profiles | images in printing colours (CMYK) |
+
+- **Image encodings in scans:** the PDF standard has a fixed list, and
+  pdf.js decodes all of it, so there is no plugin to add:
+
+  | Encoding | Name in the PDF | Decoded by |
+  |---|---|---|
+  | JPEG | DCTDecode | pdf.js itself |
+  | JPEG 2000 | JPXDecode | `wasm/openjpeg.wasm` |
+  | JBIG2 (black and white) | JBIG2Decode | `wasm/jbig2.wasm` |
+  | CCITT Group 4 (fax, black and white) | CCITTFaxDecode | pdf.js itself |
+  | Flate, LZW, RunLength (lossless) | FlateDecode… | pdf.js itself |
+
+  If a real scan shows wrong, update pdf.js: new and fixed decoders come with
+  it, and the copy below picks them up.
+- **How they get there:** copied from `node_modules/pdfjs-dist` before each
+  dev and build (here `scripts/copy-pdfjs-assets.ts`;
+  `vite-plugin-static-copy` does the same job: use one, not both). They are
+  never in Git (`public/pdfjs` in `.gitignore`): the build server recreates
+  them (`npm ci`, then `npm run build`) and they reach production in
+  `dist/pdfjs`. In `src/lib/pdf.ts`, `standardFontDataUrl`, `cMapUrl`,
+  `wasmUrl` and `iccUrl` tell pdf.js where they are.
+- **Check:** with `npm run dev`, each of these downloads a file (a 404 means
+  that folder is missing):
+  `/pdfjs/standard_fonts/LiberationSans-Regular.ttf`,
+  `/pdfjs/cmaps/78-H.bcmap`, `/pdfjs/wasm/openjpeg.wasm`,
+  `/pdfjs/iccs/CGATS001Compat-v2-micro.icc`. A missing file doesn't break the
+  page visibly: fonts fall back with a console warning, and a JBIG2 or
+  JPEG 2000 scan stays blank. Our sample uses neither, so only this check
+  proves the decoders are served.
+- **The wrappers decode the same only with the same pdf.js:**
+  - **react-pdf** (11.1, pdf.js 6.5): the same decoders as us, and the same
+    four folders to copy and point to. The only difference: react-pdf
+    chooses the pdf.js version, not us.
+  - **react-pdf-viewer** (3.12, pdf.js 2.x or 3.x only): older decoders,
+    from before pdf.js moved several of them to WebAssembly; no more pdf.js
+    fixes; and CVE-2024-4367 (see 30). Real JBIG2 or JPEG 2000 scans are more
+    likely to show badly or slowly, with no way to update.
+- **Questions for the scanning team:** which compression (JPEG, JPEG 2000,
+  JBIG2, CCITT G4)? Which colour mode (black and white, grayscale, colour) and
+  resolution (DPI)? OCR, on which pages? PDF/A, which version? Do the scanners
+  straighten (deskew), auto-rotate or remove blank pages (this changes the
+  front / back pairs)? Which barcode type (Code 128, Code 39, QR,
+  DataMatrix) and where on the page? Usual size per page?
+- **Questions for the printing / document team:** are fonts embedded? CMYK
+  images or colour profiles? Stamps or logos added as images?
+- **Ask both teams** for 3 to 5 real sample PDFs (anonymised or test
+  documents). Real customer documents never go in Git: keep them in a
+  folder listed in `.gitignore`.
 
 ## How we work
 
