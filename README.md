@@ -54,12 +54,13 @@ enabled.`, and the call appears in the Network tab.
 GET /api/documents/:id/pdf  →  the document, application/pdf
 ```
 
-The sample answer is a 4-page invoice with one page of each kind:
+The sample answer is a neutral 4-page document (lorem ipsum, fake
+barcodes). Each page has its type as its title:
 
-| Page | Side | Kind | What it is |
+| Page | Side | Type | What it is |
 |---|---|---|---|
-| 1 | front | Image | the scanned invoice (smudged barcode) |
-| 2 | back | Image + text | scanned terms, with OCR text on top |
+| 1 | front | Image | a scan: one picture, no text |
+| 2 | back | Image + text | a scan with OCR text on top (invisible) |
 | 3 | front | Text | a page made by software |
 | 4 | back | Image + text | a page made by software, with a scanned stamp |
 

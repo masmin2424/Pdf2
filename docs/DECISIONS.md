@@ -252,8 +252,9 @@ src/mocks/                MSW handlers and mock files, development only
   fonts and character maps copied by `copy-pdfjs-assets.ts` handle that. Scans
   may use special image compressions (JBIG2, JPEG 2000); the decoders copied
   by the same script handle those.
-- **Sample:** `src/mocks/files/page-types.pdf`, 4 pages, one of each kind
-  (pages 2 and 4 are both "image + text": OCR, then a stamp). Made once with a
+- **Sample:** `src/mocks/files/page-types.pdf`, 4 pages, one of each kind,
+  with lorem ipsum, fake barcodes and the page's type as its title (pages 2
+  and 4 are both "image + text": OCR, then a stamp). Made once with a
   small script outside the project (pdf-lib), so the project needs no extra
   library.
 - **To test:** real PDFs of each kind from the bank (anonymised or test

@@ -6,8 +6,8 @@ import samplePdf from './files/page-types.pdf?inline';
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const handlers = [
-  // GET /api/documents/:id/pdf → a 4-page invoice: two sheets, front and back,
-  // with one page of each kind (see docs/DECISIONS.md, 29):
+  // GET /api/documents/:id/pdf → a 4-page sample (lorem ipsum, fake barcodes):
+  // two sheets, front and back, one page of each kind (docs/DECISIONS.md, 29):
   //   page 1  image         a scan, no text
   //   page 2  image + text  a scan with OCR text on top (invisible)
   //   page 3  text          a page made by software
