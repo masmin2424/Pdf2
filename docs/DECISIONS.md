@@ -17,15 +17,16 @@ Status: **Done** = in this repo. **Later** = decided, for the next steps
 - **Why:** the backend is not ours to build; a shared contract lets both
   teams work at the same time.
 
-### 2. Start with one call: one scanned sheet in a full viewer — Done
-- **Decision:** this example does one thing: get a scanned sheet from the
-  backend (one call, one PDF: front and back) and show it in a viewer with a
+### 2. Start with one call: one scanned document in a full viewer — Done
+- **Decision:** this example does one thing: get a scanned document from the
+  backend (one call, one PDF: fronts and backs) and show it in a viewer with a
   toolbar: pages, front / back, side by side, zoom and fit, turn, copy, print
-  (see 24–28).
+  (see 24–28), with the kind of each page (see 29).
 - **Why:** a small, clear base to build on. The repair queue, the page
   overview and the repair form come next (see 17–23).
 - **Replaced:** an earlier version also had a repair queue, then a sample of
-  three sheets; both were removed from this example to keep it focused.
+  three sheets; both were removed from this example to keep it focused. The
+  one-sheet sample became two sheets, to show every kind of page.
 
 ## Stack and tooling
 
@@ -81,8 +82,9 @@ In use: React, TanStack Query, pdf.js, Tailwind, lucide-react (icons), MSW
 - **A state library:** `useState` and `useReducer` are enough; TanStack
   Store if shared state grows (see the POC).
 - **A ready-made PDF viewer** (react-pdf, pdf.js's own viewer, paid ones):
-  scans have no text to select or search, and our toolbar shows only what
-  operators need. Reconsider when OCR adds text, or if annotations are needed.
+  most pages are scans, and our toolbar shows only what operators need (front
+  and back, turns, the page's kind). Reconsider if selecting and searching
+  text, or annotations, become important.
   react-pdf-viewer is also ruled out for security: it only works with
   pdf.js 2.x and 3.x, older than the fix for CVE-2024-4367 (see 30).
 - **ESLint, Vitest:** not in this example yet; see "How we work" below.
@@ -106,7 +108,7 @@ In use: React, TanStack Query, pdf.js, Tailwind, lucide-react (icons), MSW
 ### 11. Mocks with MSW — Done
 - **Decision:** the fake backend is MSW 3 with its official Vite plugin.
   Each backend call has one handler in `src/mocks/handlers.ts`; mock files
-  (the sample scan) are in `src/mocks/files/`.
+  (the sample PDF) are in `src/mocks/files/`.
 - **On and off:** `VITE_API_MOCKS=true` in `.env.development` turns the mocks
   on with `npm run dev`. They never reach production: the plugin does nothing
   in a build and the mock code is only loaded in development.
@@ -193,7 +195,8 @@ src/mocks/                MSW handlers and mock files, development only
   not the screen.
 - **Copy** puts what is on screen (one page, or front and back) on the
   clipboard as one image (144 dpi), to paste in a mail or a ticket.
-  Text can't be copied: scans have none until OCR (see "Later").
+- **Copy text** copies the text of the pages on screen. It is only active
+  when they have text (see 29).
 - **Watch out:** both use the browser (print dialog, clipboard). Check them
   once in the company's browser; some managed browsers block clipboard images.
   The app says so when copying is refused.
@@ -217,29 +220,48 @@ src/mocks/                MSW handlers and mock files, development only
   still pre-1.0 (alpha); reconsider once it is stable. Test the keys on a
   Belgian AZERTY keyboard.
 
-### 29. Any kind of PDF: image, text or both — Done (viewer), Later (text tools)
-- **What we receive:** scans are image PDFs (one picture per page). Some
-  PDFs may also hold real text, or both on the same page (for example a scan
-  with OCR text on top, or a page added by software). The backend can turn,
-  merge, compress or OCR a scan, but the scanned part stays an image: it never
-  becomes a real text document again.
-- **Decision:** one viewer for all of them. pdf.js draws whatever a page
-  holds, so the strategy does not change.
-- **Later, for pages that have text:** the viewer checks
-  (`page.getTextContent()`) and only then offers text tools: search and
-  selection (pdf.js's own text layer) and "Copy text" next to "Copy as image".
-  Operators never see text buttons on a scan.
-- **Already covered:** text PDFs may use fonts they don't include; the fonts
-  and character maps copied by `copy-pdfjs-assets.ts` handle that. Scans may
-  use special image compressions (JBIG2, JPEG 2000); the decoders copied by the
-  same script handle those.
+### 29. Every kind of page: image, text or both — Done (kind, copy text), Later (select, search)
+- **What we receive** (confirmed by the backend team): each page of a PDF can
+  be any of these, and one PDF can mix them.
+  - **Image:** a scan. One picture, no text.
+  - **Text:** a page made by software. Real letters.
+  - **Image + text:** a scan with OCR text on top (invisible), or a text page
+    with a logo or a stamp.
+
+  The backend can turn, merge, compress or OCR a scan, but the scanned part
+  stays a picture: it never becomes a real text page again.
+- **Decision:** one viewer for every kind (pdf.js draws whatever a page
+  holds), and we decide page by page, never for the whole PDF.
+- **How the viewer knows:** `readPageContent()` in `src/lib/pdf.ts` reads the
+  page's text (`getTextContent()`). No text: an image. With text, it also
+  looks for a picture among the page's drawing operations
+  (`getOperatorList()`): text, or image + text. Scans, the usual case, need
+  only the first, quick step.
+- **When:** a page is read the first time it is shown, then kept, as it never
+  changes (TanStack Query, `usePageContents.ts`, key = the PDF's fingerprint
+  and the page number). TanStack Query is not only for backend calls: it
+  caches any async work, here without any extra code.
+- **What operators see:** a badge next to each page ("Image", "Text",
+  "Image + text"; hover for an explanation), and "Copy text", only active when
+  the page on screen has text. On a scan with OCR, the copied text is the
+  OCR's and can contain mistakes.
+- **Later:** selecting and searching text on the page itself (pdf.js's text
+  layer). Maybe the backend sends each page's kind with the document data, so
+  the queue can show it before the PDF is opened.
+- **Already covered:** text pages may use fonts the PDF doesn't include; the
+  fonts and character maps copied by `copy-pdfjs-assets.ts` handle that. Scans
+  may use special image compressions (JBIG2, JPEG 2000); the decoders copied
+  by the same script handle those.
+- **Sample:** `src/mocks/files/page-types.pdf`, 4 pages, one of each kind
+  (pages 2 and 4 are both "image + text": OCR, then a stamp). Made once with a
+  small script outside the project (pdf-lib), so the project needs no extra
+  library.
 - **To test:** real PDFs of each kind from the bank (anonymised or test
-  documents). Our sample PDFs were generated by software, so they hold real
-  text and are lighter than real scans.
+  documents). Real scans are heavier than our sample.
 - **Questions for the backend team:** do you change the PDF before sending
-  it (turn, merge, compress, convert)? Do you run OCR? When a barcode is
-  corrected, is it stamped into the PDF or only saved in the database? Do we
-  get the original scan or a processed copy?
+  it (turn, merge, compress, convert)? Who adds OCR text, and to which pages?
+  When a barcode is corrected, is it stamped into the PDF or only saved in the
+  database? Do we get the original scan or a processed copy?
 
 ### 30. Security: we own the pdf.js version and keep it current — Done
 - **Why it matters:** the PDFs come from outside the bank, and a PDF can be

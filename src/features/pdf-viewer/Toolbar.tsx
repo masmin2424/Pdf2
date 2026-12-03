@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  ClipboardType,
   Columns2,
   Copy,
   FlipHorizontal2,
@@ -34,12 +35,25 @@ type ToolbarProps = {
   status: string;
   onAction: (action: ViewerAction) => void;
   onCopy: () => void;
+  /** False when the pages on screen have no text (a scan without OCR). */
+  canCopyText: boolean;
+  onCopyText: () => void;
   onPrint: () => void;
 };
 
 const Divider = () => <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />;
 
-export default function Toolbar({ title, state, scale, status, onAction, onCopy, onPrint }: ToolbarProps) {
+export default function Toolbar({
+  title,
+  state,
+  scale,
+  status,
+  onAction,
+  onCopy,
+  canCopyText,
+  onCopyText,
+  onPrint,
+}: ToolbarProps) {
   const percent = `${Math.round(scale * 100)}%`;
   const onPage = state.layout === 'page';
   const zoomIn = zoomStep(scale, 1);
@@ -125,6 +139,12 @@ export default function Toolbar({ title, state, scale, status, onAction, onCopy,
       <IconButton icon={RotateCw} label="Turn right" shortcut="R" onClick={() => onAction({ type: 'rotate', by: 90 })} />
       <Divider />
       <IconButton icon={Copy} label="Copy as image" onClick={onCopy} />
+      <IconButton
+        icon={ClipboardType}
+        label={canCopyText ? 'Copy text' : 'Copy text (no text on this page)'}
+        onClick={onCopyText}
+        disabled={!canCopyText}
+      />
       <IconButton icon={Printer} label="Print" shortcut="Ctrl+P" onClick={onPrint} />
 
       <p aria-live="polite" className="min-h-5 basis-full px-1 text-xs text-slate-600 empty:hidden">

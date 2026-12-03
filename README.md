@@ -1,13 +1,16 @@
 # Scan viewer
 
-A small, clean React example: one call to the backend gets a scanned sheet
-(one PDF: page 1 = front, page 2 = back), shown in a viewer with an icon
-toolbar:
+A small, clean React example: one call to the backend gets a scanned
+document (one PDF, in pairs of pages: front, back), shown in a viewer with an
+icon toolbar:
 
 - previous / next page, view the back, front and back side by side
 - zoom in / out, zoom level, fit width, fit page
 - turn left / right (per page)
-- copy as image, print
+- copy as image, copy text, print
+- the kind of each page, as a badge: **Image** (a scan), **Text** (made by
+  software) or **Image + text** (a scan with OCR text, or text with a stamp).
+  "Copy text" is only active on pages that have text.
 
 | Key | Action |
 |---|---|
@@ -48,8 +51,17 @@ enabled.`, and the call appears in the Network tab.
 ## The one call
 
 ```
-GET /api/documents/:id/pdf  →  the scan, application/pdf
+GET /api/documents/:id/pdf  →  the document, application/pdf
 ```
+
+The sample answer is a 4-page invoice with one page of each kind:
+
+| Page | Side | Kind | What it is |
+|---|---|---|---|
+| 1 | front | Image | the scanned invoice (smudged barcode) |
+| 2 | back | Image + text | scanned terms, with OCR text on top |
+| 3 | front | Text | a page made by software |
+| 4 | back | Image + text | a page made by software, with a scanned stamp |
 
 Pages come in pairs, as the scanner works in duplex: page 1 = sheet 1 front
 (recto), page 2 = sheet 1 back (verso), and so on
@@ -86,18 +98,20 @@ src/
     viewer.ts                      state + what each button does (plain functions)
     Toolbar.tsx                    the icon toolbar
     IconButton.tsx                 icon + tooltip + name for screen readers
-    PageView.tsx                   a page with its label (front / back)
+    PageView.tsx                   a page with its label (front / back) and kind
+    PageKindBadge.tsx              the badge: Image, Text or Image + text
     PdfPage.tsx                    draws one page on a canvas
     copy.ts                        copy as image
     print.ts                       print as images (150 dpi)
     usePdfDocument.ts              opens the PDF bytes with pdf.js
     usePageSizes.ts                the size of each page
+    usePageContents.ts             each page's kind and text (read once, kept)
     useElementSize.ts              size of the viewing area
   lib/
-    pdf.ts                         pdf.js setup and drawing helpers
+    pdf.ts                         pdf.js setup, drawing, reading a page's kind
   mocks/
     handlers.ts                    the fake backend (MSW)
-    files/scan-front-back.pdf      the sample scan: one sheet, front and back
+    files/page-types.pdf           the sample: 4 pages, one of each kind
 scripts/copy-pdfjs-assets.ts       copies pdf.js's fonts and decoders
 docs/DECISIONS.md                  what we decided and why
 .env.development                   VITE_API_MOCKS=true

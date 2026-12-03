@@ -5,6 +5,7 @@ import PageView from './PageView.tsx';
 import { printPages } from './print.ts';
 import Toolbar from './Toolbar.tsx';
 import { useElementSize } from './useElementSize.ts';
+import { usePageContents } from './usePageContents.ts';
 import { usePageSizes } from './usePageSizes.ts';
 import {
   GAP,
@@ -24,7 +25,8 @@ type PdfViewerProps = {
 };
 
 // A PDF viewer for duplex scans: pages, front / back, zoom, turn, copy and
-// print, from the toolbar or the keyboard.
+// print, from the toolbar or the keyboard. Each page shows its kind (image,
+// text or both); "Copy text" works on the pages that have text.
 export default function PdfViewer({ pdf, title }: PdfViewerProps) {
   const [state, dispatch] = useReducer(viewerReducer, pdf.numPages, initialViewerState);
   const sizes = usePageSizes(pdf);
@@ -33,6 +35,11 @@ export default function PdfViewer({ pdf, title }: PdfViewerProps) {
   const [status, setStatus] = useState('');
 
   const pages = visiblePages(state);
+  const shownPageNos = pages.filter((pageNo) => pageNo !== null);
+  const shownText = usePageContents(pdf, shownPageNos)
+    .map((content) => content?.text ?? '')
+    .filter((text) => text !== '')
+    .join('\n\n');
   const columns = state.layout === 'sheet' && areaSize.width >= TWO_COLUMNS_FROM ? 2 : 1;
   const shownSizes = pages.flatMap((pageNo) => {
     const size = pageNo === null ? undefined : sizes?.[pageNo - 1];
@@ -47,6 +54,15 @@ export default function PdfViewer({ pdf, title }: PdfViewerProps) {
       setStatus('Copied as an image. Paste it in a mail or a ticket.');
     } catch {
       setStatus('The browser did not allow copying an image here.');
+    }
+  }
+
+  async function copyText() {
+    try {
+      await navigator.clipboard.writeText(shownText);
+      setStatus('Text copied.');
+    } catch {
+      setStatus('The browser did not allow copying text here.');
     }
   }
 
@@ -116,6 +132,8 @@ export default function PdfViewer({ pdf, title }: PdfViewerProps) {
         status={status}
         onAction={dispatch}
         onCopy={() => void copy()}
+        canCopyText={shownText !== ''}
+        onCopyText={() => void copyText()}
         onPrint={() => void print()}
       />
       <div ref={setArea} className="min-h-0 flex-1 overflow-auto p-4 [scrollbar-gutter:stable] md:p-6">

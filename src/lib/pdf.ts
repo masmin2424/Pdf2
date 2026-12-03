@@ -38,6 +38,45 @@ export async function drawPage(pdf: PDFDocumentProxy, pageNo: number, scale: num
   return canvas;
 }
 
+/** What a page is made of: a picture (a scan), real text, or both. */
+export type PageKind = 'image' | 'text' | 'mixed';
+
+export type PageContent = {
+  kind: PageKind;
+  /** The text a person can copy; '' on an image-only page. */
+  text: string;
+};
+
+// The pdf.js drawing operations that paint a picture.
+const IMAGE_OPERATIONS = new Set<number>([
+  pdfjs.OPS.paintImageXObject,
+  pdfjs.OPS.paintImageXObjectRepeat,
+  pdfjs.OPS.paintInlineImageXObject,
+  pdfjs.OPS.paintInlineImageXObjectGroup,
+  pdfjs.OPS.paintImageMaskXObject, // black-and-white scans are often stored this way
+  pdfjs.OPS.paintImageMaskXObjectGroup,
+  pdfjs.OPS.paintImageMaskXObjectRepeat,
+]);
+
+/** Reads a page to find its kind and its text. Any page can be any kind. */
+export async function readPageContent(pdf: PDFDocumentProxy, pageNo: number): Promise<PageContent> {
+  const page = await pdf.getPage(pageNo);
+  const { items } = await page.getTextContent();
+  const text = items
+    .map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : ''))
+    .join('')
+    .trim();
+
+  // No text: a picture for us (a scan, or rarely only lines or nothing).
+  if (!text) return { kind: 'image', text };
+
+  // Text: is there also a picture? (A scan under OCR text, a logo, a stamp.)
+  // Only pages with text need this second, slower check.
+  const { fnArray } = await page.getOperatorList();
+  const hasPicture = fnArray.some((operation) => IMAGE_OPERATIONS.has(operation));
+  return { kind: hasPicture ? 'mixed' : 'text', text };
+}
+
 export function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The image could not be made'))), 'image/png');
